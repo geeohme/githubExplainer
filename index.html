@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Whole Loop — how teams actually use git</title>
+<meta name="description" content="An interactive working-level course on branching, pull requests, CI, merge conflicts, Docker Compose environments, and adapting the team workflow to solo work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#101418; --ink-2:#1b2129; --ink-3:#242c36;
+  --paper:#EDEAE3; --paper-dim:#d8d3c8;
+  --green:#3fa06b; --green-deep:#2E7D4F;
+  --amber:#E8A13D; --amber-deep:#c77f1d;
+  --red:#d05b4a;
+  --line:#2e3742;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Archivo',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:16px;line-height:1.65}
+::selection{background:var(--amber);color:var(--ink)}
+h1,h2,h3{font-family:var(--disp);line-height:1.05}
+a{color:var(--green);text-underline-offset:3px}
+code,pre{font-family:var(--mono)}
+pre{background:var(--ink-2);border:1px solid var(--line);border-left:3px solid var(--green-deep);padding:1.1rem 1.3rem;overflow-x:auto;font-size:.86rem;line-height:1.7;margin:1.4rem 0}
+pre .c{color:#6d7885}pre .g{color:var(--green)}pre .a{color:var(--amber)}pre .r{color:var(--red)}
+code.inl{background:var(--ink-3);padding:.1em .4em;border:1px solid var(--line);font-size:.88em;white-space:nowrap}
+strong{color:#fff}
+/* ------- rail nav ------- */
+#rail{position:fixed;left:0;top:0;bottom:0;width:76px;border-right:1px solid var(--line);z-index:50;background:var(--ink);display:flex;flex-direction:column;align-items:center}
+#railsvg{flex:1;width:44px;margin-top:84px;margin-bottom:16px}
+#rail .brand{writing-mode:vertical-rl;font-size:.62rem;letter-spacing:.35em;color:#5a6472;padding:1.1rem 0;text-transform:uppercase}
+.rnode{cursor:pointer}
+.rnode circle{fill:var(--ink);stroke:#4a5563;stroke-width:2;transition:all .35s}
+.rnode.done circle{fill:var(--green-deep);stroke:var(--green)}
+.rnode.here circle{stroke:var(--amber);stroke-width:3}
+.rnode text{fill:#5a6472;font-family:var(--mono);font-size:9px;text-anchor:middle;transition:fill .35s}
+.rnode.done text{fill:var(--green)}
+#railtrack{stroke:#2e3742;stroke-width:2}
+#railfill{stroke:var(--green-deep);stroke-width:2}
+#progress-label{font-size:.6rem;color:#5a6472;padding-bottom:.9rem;text-align:center;line-height:1.4}
+#progress-label b{color:var(--green);display:block;font-size:.85rem}
+/* ------- layout ------- */
+main{margin-left:76px}
+.wrap{max-width:1060px;margin:0 auto;padding:0 clamp(1.2rem,5vw,4.5rem)}
+section.ch{border-top:1px solid var(--line);padding:5.5rem 0 6.5rem}
+.chno{font-size:.72rem;letter-spacing:.3em;color:var(--amber);text-transform:uppercase}
+.chno::before{content:"— "}
+h2{font-size:clamp(1.9rem,4.2vw,3.1rem);font-weight:900;margin:.7rem 0 2.2rem;max-width:17ch}
+h3{font-size:1.12rem;font-weight:800;margin:2.6rem 0 .9rem;color:var(--amber)}
+.cols{display:grid;grid-template-columns:minmax(0,58ch) minmax(280px,1fr);gap:clamp(1.6rem,4vw,4rem);align-items:start}
+.cols.rev{grid-template-columns:minmax(280px,1fr) minmax(0,58ch)}
+@media(max-width:900px){.cols,.cols.rev{grid-template-columns:1fr}#rail{display:none}main{margin-left:0}}
+p{margin:0 0 1.15rem;max-width:62ch}
+p.big{font-size:1.15rem;color:#fff}
+.figpanel{position:sticky;top:5vh}
+.rule-list{list-style:none;margin:1.2rem 0}
+.rule-list li{padding:.75rem 0 .75rem 1.4rem;border-bottom:1px dashed var(--line);position:relative;max-width:62ch}
+.rule-list li::before{content:"·";color:var(--amber);position:absolute;left:.2rem;font-weight:900;font-size:1.3rem;line-height:1.2}
+.keydrop{border-left:3px solid var(--amber);background:var(--ink-2);padding:1.2rem 1.5rem;margin:1.8rem 0;max-width:62ch}
+.keydrop .k{color:var(--amber);font-size:.72rem;letter-spacing:.25em;text-transform:uppercase;display:block;margin-bottom:.5rem}
+/* ------- narration ------- */
+.narr{display:inline-flex;align-items:center;gap:.7rem;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);font-family:var(--mono);font-size:.78rem;padding:.55rem 1rem;cursor:pointer;margin:.2rem 0 1.6rem;transition:border-color .2s}
+.narr:hover{border-color:var(--green)}
+.narr .dot{width:9px;height:9px;border-radius:50%;background:var(--green);transition:background .2s}
+.narr.playing .dot{background:var(--amber);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+/* ------- hero ------- */
+#hero{position:relative;min-height:92vh;display:flex;align-items:flex-end;overflow:hidden;border-bottom:1px solid var(--line)}
+#hero3d{position:absolute;inset:0;z-index:1}
+#hero .veil{position:absolute;inset:0;z-index:2;background:linear-gradient(180deg,rgba(16,20,24,.25) 30%,rgba(16,20,24,.92) 88%)}
+#hero .wrap{position:relative;z-index:3;padding-bottom:5rem;width:100%}
+#hero h1{font-size:clamp(2.6rem,7.5vw,5.6rem);font-weight:900;letter-spacing:-.02em;max-width:14ch}
+#hero h1 em{font-style:normal;color:var(--green)}
+#hero .sub{max-width:52ch;margin-top:1.4rem;color:var(--paper-dim);font-size:1.02rem}
+#hero .kicker{font-size:.72rem;letter-spacing:.35em;text-transform:uppercase;color:var(--amber);margin-bottom:1.2rem}
+/* ------- buttons (shadcn idiom) ------- */
+.btn{font-family:var(--mono);font-size:.82rem;padding:.62rem 1.25rem;border:1px solid var(--line);background:var(--ink-2);color:var(--paper);cursor:pointer;transition:all .18s;display:inline-flex;gap:.55rem;align-items:center}
+.btn:hover{border-color:var(--green);color:#fff}
+.btn.primary{background:var(--green-deep);border-color:var(--green-deep);color:#fff}
+.btn.primary:hover{background:var(--green)}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.amber{border-color:var(--amber-deep);color:var(--amber)}
+/* ------- svg diagrams ------- */
+.diagram{border:1px solid var(--line);background:var(--ink-2);padding:1rem;width:100%}
+.diagram svg{width:100%;height:auto;display:block}
+.dg-lbl{font-family:var(--mono);font-size:10.5px;fill:#8b96a5}
+.dg-lbl.g{fill:var(--green)} .dg-lbl.a{fill:var(--amber)} .dg-lbl.w{fill:#fff}
+.dg-edge{stroke:#4a5563;stroke-width:2;fill:none}
+.dg-edge.g{stroke:var(--green-deep)} .dg-edge.a{stroke:var(--amber-deep)}
+.dg-node{fill:var(--ink);stroke:#6d7885;stroke-width:2}
+.dg-node.g{stroke:var(--green);fill:var(--green-deep)} .dg-node.a{stroke:var(--amber);fill:var(--amber-deep)}
+/* ------- stepper ------- */
+#loopsteps{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1.2rem}
+#loopsteps button{font-family:var(--mono);font-size:.72rem;padding:.5rem .8rem;background:transparent;border:1px solid var(--line);color:#8b96a5;cursor:pointer;transition:all .2s}
+#loopsteps button.on{border-color:var(--amber);color:var(--amber)}
+#loopsteps button.done{border-color:var(--green-deep);color:var(--green)}
+#stepcopy{border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--ink-2);padding:1.1rem 1.4rem;min-height:9.5rem;font-size:.9rem}
+#stepcopy .t{color:var(--amber);font-weight:600;display:block;margin-bottom:.45rem}
+#stepcopy pre{margin:.7rem 0 0;border:none;background:var(--ink);padding:.7rem .9rem}
+/* ------- conflict exercise ------- */
+#conflict-ex{border:1px solid var(--line);background:var(--ink-2)}
+#conflict-ex .hd{padding:.6rem 1rem;border-bottom:1px solid var(--line);font-size:.72rem;color:#8b96a5;display:flex;justify-content:space-between}
+#conflict-code{padding:1rem 1.2rem;font-size:.84rem;line-height:1.8;white-space:pre;overflow-x:auto}
+#conflict-code .ours{background:rgba(63,160,107,.13)}
+#conflict-code .theirs{background:rgba(232,161,61,.13)}
+#conflict-code .marker{color:var(--red);font-weight:600}
+#conflict-choices{display:flex;flex-wrap:wrap;gap:.5rem;padding:1rem 1.2rem;border-top:1px solid var(--line)}
+#conflict-verdict{padding:0 1.2rem 1.2rem;font-size:.85rem;color:var(--paper-dim);min-height:3.2rem}
+#conflict-verdict.good{color:var(--green)}
+#conflict-verdict.meh{color:var(--amber)}
+/* ------- CI pipeline ------- */
+#ci-pipe{border:1px solid var(--line);background:var(--ink-2);padding:1.3rem}
+.stage{display:flex;align-items:center;gap:1rem;padding:.65rem 0;border-bottom:1px dashed var(--line);font-size:.84rem}
+.stage:last-child{border:none}
+.stage .light{width:14px;height:14px;border-radius:50%;background:#39434f;flex:none;transition:background .3s}
+.stage.run .light{background:var(--amber);animation:pulse .7s infinite}
+.stage.ok .light{background:var(--green)}
+.stage.fail .light{background:var(--red)}
+.stage .nm{width:11rem;flex:none;color:#fff}
+.stage .bar{flex:1;height:4px;background:var(--ink);position:relative;overflow:hidden}
+.stage .bar i{position:absolute;inset:0;transform:scaleX(0);transform-origin:left;background:var(--green-deep);display:block}
+.stage.fail .bar i{background:var(--red)}
+.stage .tm{width:3.6rem;text-align:right;color:#8b96a5;font-size:.72rem}
+#ci-ctl{display:flex;gap:.6rem;margin-top:1.1rem}
+#ci-msg{margin-top:.9rem;font-size:.8rem;color:var(--paper-dim);min-height:1.4rem}
+/* ------- compose layers ------- */
+#compose-toggle{display:flex;gap:.4rem;margin-bottom:1rem;flex-wrap:wrap}
+#compose-toggle button{font-family:var(--mono);font-size:.74rem;padding:.5rem .9rem;background:transparent;border:1px solid var(--line);color:#8b96a5;cursor:pointer}
+#compose-toggle button.on{border-color:var(--green);color:var(--green)}
+.ylayer{border:1px solid var(--line);margin-bottom:.6rem;overflow:hidden;transition:opacity .3s}
+.ylayer .yhd{padding:.45rem .9rem;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;color:#8b96a5}
+.ylayer pre{margin:0;border:none;font-size:.78rem}
+.ylayer.base .yhd{color:#fff}
+.ylayer.dev .yhd{color:var(--green)}
+.ylayer.prod .yhd{color:var(--amber)}
+.ylayer.off{opacity:.22}
+#compose-effective{border-left:3px solid var(--green);background:var(--ink-2);padding:1rem 1.2rem;font-size:.8rem;margin-top:1.2rem}
+#compose-effective .t{color:var(--green);font-size:.7rem;letter-spacing:.2em;text-transform:uppercase;display:block;margin-bottom:.5rem}
+/* ------- spectrum ------- */
+#spectrum{margin:1.5rem 0}
+#spectrum input{width:100%;accent-color:var(--amber)}
+#spec-labels{display:flex;justify-content:space-between;font-size:.7rem;color:#8b96a5;margin-top:.3rem}
+#spec-copy{border:1px solid var(--line);background:var(--ink-2);padding:1.1rem 1.3rem;margin-top:1rem;font-size:.87rem;min-height:8rem}
+#spec-copy .t{color:var(--amber);font-weight:600;display:block;margin-bottom:.4rem}
+/* ------- tables ------- */
+table{border-collapse:collapse;width:100%;font-size:.82rem;margin:1.4rem 0}
+th,td{border:1px solid var(--line);padding:.6rem .8rem;text-align:left;vertical-align:top}
+th{background:var(--ink-2);color:var(--amber);font-weight:600;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase}
+td code{color:var(--green)}
+/* ------- quiz checkpoints ------- */
+.check{border:1px solid var(--line);background:var(--ink-2);padding:1.3rem 1.5rem;margin:2.2rem 0 0;max-width:62ch}
+.check .q{color:#fff;margin-bottom:.9rem}
+.check .q::before{content:"CHECKPOINT — ";color:var(--amber);font-size:.72rem;letter-spacing:.2em}
+.check .opts{display:flex;flex-direction:column;gap:.45rem}
+.check .opts button{text-align:left;font-family:var(--mono);font-size:.83rem;padding:.6rem .9rem;background:transparent;border:1px solid var(--line);color:var(--paper);cursor:pointer;transition:all .15s}
+.check .opts button:hover{border-color:#8b96a5}
+.check .opts button.right{border-color:var(--green);color:var(--green)}
+.check .opts button.wrong{border-color:var(--red);color:var(--red)}
+.check .why{margin:1rem 0 0;font-size:.82rem;color:var(--paper-dim);display:none}
+/* glossary */
+dl{max-width:70ch}
+dt{color:var(--amber);font-weight:600;margin-top:1.1rem}
+dd{margin-left:0;color:var(--paper-dim);font-size:.9rem}
+footer{border-top:1px solid var(--line);padding:3rem 0 4rem;color:#5a6472;font-size:.78rem}
+.reveal{opacity:0;transform:translateY(26px)}
+</style>
+</head>
+<body>
+
+<nav id="rail" aria-label="progress">
+  <div class="brand">the whole loop</div>
+  <svg id="railsvg" viewBox="0 0 44 560" preserveAspectRatio="xMidYMid meet"></svg>
+  <div id="progress-label"><b id="pct">0%</b>merged</div>
+</nav>
+
+<main>
+
+<header id="hero">
+  <div id="hero3d"></div>
+  <div class="veil"></div>
+  <div class="wrap">
+    <div class="kicker">git · branches · pull requests · CI · compose — a working-level course</div>
+    <h1>Main is where finished work <em>lands</em>. Not where it happens.</h1>
+    <p class="sub">You commit, you push to main, and it mostly works — until it doesn't. This page teaches the loop teams wrap around those commands: branching, pull requests, CI, conflict resolution, Docker Compose environments — and how to run the whole thing alone without losing its protections.</p>
+    <div style="margin-top:2rem;display:flex;gap:.8rem;flex-wrap:wrap">
+      <button class="narr" data-audio="n1-intro"><span class="dot"></span>Listen: the one idea (28s)</button>
+      <a href="#ch1" class="btn ghost" style="text-decoration:none">Start the course ↓</a>
+    </div>
+  </div>
+</header>
+
+<section class="ch" id="ch1" data-node="1" data-nav="Mental model">
+<div class="wrap">
+  <div class="chno">01 · the mental model</div>
+  <h2>A graph of snapshots, not a timeline</h2>
+  <button class="narr" data-audio="n2-mental-model"><span class="dot"></span>Listen (28s)</button>
+  <div class="cols">
+    <div>
+      <p class="big">Git stores your project as a graph. Every commit is a full snapshot plus a pointer to its parent. A branch is nothing but a movable label pointing at one commit.</p>
+      <p><code class="inl">main</code> is a label. <code class="inl">feature/login</code> is a label. Creating a branch copies nothing and costs nothing — which is why teams branch constantly, even for twenty-minute experiments.</p>
+      <p>Three consequences unlock everything else on this page. Branching is free, so isolation is free. Merging is graph surgery — git combines two lines of history automatically wherever the changes don't overlap. And <code class="inl">HEAD</code> is just where you're standing; switching branches loses nothing, because commits stay in the graph. But checking out a raw commit hash instead of a branch name — from <code class="inl">git log</code> output, a CI link, or <code class="inl">git checkout &lt;hash&gt;</code> — detaches HEAD from any branch; commits made there are still real, but if you don't give them a branch (<code class="inl">git switch -c newbranch</code> or <code class="inl">git checkout -b newbranch</code>) before switching away, they become exactly the kind of "lost" commit <code class="inl">git reflog</code> exists to recover.</p>
+      <p>If you've ever been afraid of losing work: <strong>committed work is almost impossible to lose.</strong> <code class="inl">git reflog</code> records where HEAD has been — ninety days for entries still reachable, but only thirty days once they become unreachable (e.g. after a reset or amend), and it's that thirty-day window that matters for recovering a "lost" commit. The genuinely dangerous commands are the ones that touch <em>uncommitted</em> work (<code class="inl">reset --hard</code>, <code class="inl">checkout -- file</code>) — Git 2.23+ split <code class="inl">checkout</code> into <code class="inl">git switch</code> (change branches) and <code class="inl">git restore</code> (discard/restore file changes) to remove that ambiguity; this doc uses <code class="inl">checkout</code> throughout, but <code class="inl">switch</code>/<code class="inl">restore</code> are the newer, less error-prone equivalents. Commit early and often, and git becomes very forgiving.</p>
+      <div class="check" data-key="c1">
+        <p class="q">You create a branch in a 2&nbsp;GB repo. How much disk space does that use?</p>
+        <div class="opts">
+          <button data-r="0">Roughly 2 GB — it's a copy</button>
+          <button data-r="1">Almost none — it's a 41-byte label file</button>
+          <button data-r="0">Depends on how many files changed</button>
+        </div>
+        <p class="why">A branch is a pointer to a commit — one tiny file containing a hash. This is why "should I branch?" should never be a cost question.</p>
+      </div>
+    </div>
+    <div class="figpanel">
+      <div class="diagram"><svg id="dg-model" viewBox="0 0 380 300"></svg></div>
+      <p style="font-size:.75rem;color:#8b96a5;margin-top:.6rem">Scroll: the “timeline” bends into a graph. The moving tag is a branch — just a label sliding to the newest commit.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch2" data-node="2" data-nav="The team loop">
+<div class="wrap">
+  <div class="chno">02 · github flow</div>
+  <h2>The seven-step loop teams run all day</h2>
+  <button class="narr" data-audio="n3-team-loop"><span class="dot"></span>Listen (27s)</button>
+  <p style="max-width:62ch">This is GitHub Flow — the workflow most modern teams use. Step through it; the diagram replays the real shape of the history as you go.</p>
+  <div id="loopsteps"></div>
+  <div class="cols">
+    <div id="stepcopy"></div>
+    <div class="figpanel"><div class="diagram"><svg id="dg-loop" viewBox="0 0 380 250"></svg></div></div>
+  </div>
+  <div class="keydrop"><span class="k">why the loop shape matters</span>
+  Main is always releasable, because nothing enters it unreviewed or untested. Ten people work simultaneously without collisions, because each works isolated. And every change carries a paper trail — what changed, why, who reviewed it, what the tests said.</div>
+  <h3>What a pull request actually is</h3>
+  <p>A PR is three things at once. It's <strong>a diff</strong> — exactly what would change in main, line by line. It's <strong>a conversation</strong> — comments pinned to specific lines; you push fixes to the same branch and the PR updates itself. And it's <strong>a gate</strong> — with branch protection on, nothing reaches main except through a PR with green checks.</p>
+  <p>Branch names carry meaning: <code class="inl">feature/…</code> new capability, <code class="inl">fix/…</code> bug fixes, <code class="inl">chore/…</code> maintenance, <code class="inl">hotfix/…</code> urgent production repair. One branch = one reviewable unit of work, not "everything I did this week."</p>
+</div>
+</section>
+
+<section class="ch" id="ch3" data-node="3" data-nav="Merging back">
+<div class="wrap">
+  <div class="chno">03 · getting back into main</div>
+  <h2>Three merge strategies, one iron rule</h2>
+  <button class="narr" data-audio="n4-merging"><span class="dot"></span>Listen (32s)</button>
+  <div class="cols">
+    <div>
+      <p><strong>Merge commit</strong> keeps the branch's full history — honest but noisy; every "wip" and "typo" commit lands in main's log.</p>
+      <p><strong>Squash and merge</strong> compresses the whole branch into a single clean commit: <em>"Add password reset (#214)"</em>. The most common default, and a good one to reach for unless you have a specific reason to want per-commit history on main — your messy 14 commits stay on the branch, main gets one tidy one.</p>
+      <p><strong>Rebase and merge</strong> replays your commits on top of main for a perfectly linear history. Elegant — but rebase rewrites commit hashes, hence the iron rule:</p>
+      <div class="keydrop"><span class="k">the iron rule</span>Never rebase commits that others may have already pulled. Rebase your own unpushed work freely; never rewrite shared history.</div>
+      <h3>Keeping a long branch current</h3>
+      <pre>git merge main    <span class="c"># pull main into your branch; adds a merge commit</span>
+git rebase main   <span class="c"># replay your commits on new main; linear</span></pre>
+      <p>Either is fine on a branch only you touch. The point is to <strong>sync regularly</strong> so the final merge is small and boring instead of a week of divergence colliding at once.</p>
+    </div>
+    <div class="figpanel">
+      <div class="diagram"><svg id="dg-merge" viewBox="0 0 380 330"></svg></div>
+      <div style="display:flex;gap:.5rem;margin-top:.8rem;flex-wrap:wrap">
+        <button class="btn" data-merge="merge">merge commit</button>
+        <button class="btn" data-merge="squash">squash</button>
+        <button class="btn" data-merge="rebase">rebase</button>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch4" data-node="4" data-nav="Conflicts">
+<div class="wrap">
+  <div class="chno">04 · when code competes</div>
+  <h2>A conflict is a question, not a catastrophe</h2>
+  <button class="narr" data-audio="n5-conflicts"><span class="dot"></span>Listen (34s)</button>
+  <div class="cols rev">
+    <div class="figpanel">
+      <div id="conflict-ex">
+        <div class="hd"><span>config.py — merging feature/retry-tuning into your branch</span><span style="color:var(--red)">CONFLICT</span></div>
+        <div id="conflict-code"><span class="marker">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
+<span class="ours">    max_retries = 5          # you raised this for flaky API</span>
+<span class="marker">=======</span>
+<span class="theirs">    max_retries = 3          # lowered per incident #88</span>
+<span class="marker">&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature/retry-tuning</span></div>
+        <div id="conflict-choices">
+          <button class="btn" data-c="ours">keep yours (5)</button>
+          <button class="btn" data-c="theirs">keep theirs (3)</button>
+          <button class="btn amber" data-c="talk">read incident #88 first</button>
+        </div>
+        <div id="conflict-verdict"></div>
+      </div>
+    </div>
+    <div>
+      <p class="big">Two commits changed the same lines, and git refuses to guess which version you want. That's the entire event.</p>
+      <p>Git auto-merges everything that doesn't overlap — different files, different regions of the same file. Only genuinely overlapping edits stop the merge, and when they do, git writes <em>both</em> versions into the file between markers. The section under <code class="inl">HEAD</code> is your branch; below the <code class="inl">=======</code> is the branch coming in. Your job: produce the correct final text, then</p>
+      <pre>git add config.py
+git merge --continue    <span class="c"># or: git rebase --continue</span></pre>
+      <p>A rebase can pause more than once — once per replayed commit that conflicts — so resolve, add, continue may repeat several times before it reports there's nothing left to rebase.</p>
+      <ul class="rule-list">
+        <li><strong>Resolve toward intent, not text.</strong> Read <em>why</em> each side changed the line — sometimes the right answer is neither version. Try it in the panel: one of the three choices is better than the other two.</li>
+        <li><strong>Someone else's code? Talk to them.</strong> Two minutes of conversation beats guessing. Convention: the branch author resolves, pulling in the other author when unsure.</li>
+        <li><strong>Escape hatch:</strong> <code class="inl">git merge --abort</code> returns you to the exact pre-merge state; <code class="inl">git rebase --abort</code> does the same for a rebase gone sideways. Nothing is ruined.</li>
+        <li><strong>Prevention beats cure:</strong> small PRs, frequent syncs with main, and not letting two people rewrite the same file the same week.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch5" data-node="5" data-nav="CI">
+<div class="wrap">
+  <div class="chno">05 · continuous integration</div>
+  <h2>The robot that checks the gate</h2>
+  <button class="narr" data-audio="n6-ci"><span class="dot"></span>Listen (28s)</button>
+  <div class="cols">
+    <div>
+      <p class="big">CI runs your project's checks on every push and every PR — on a fresh machine, from exactly what's committed.</p>
+      <p>The configuration is a file in the repo itself. For GitHub Actions it lives in <code class="inl">.github/workflows/</code>:</p>
+      <pre><span class="a">name:</span> ci
+<span class="a">on:</span>
+  <span class="a">pull_request:</span>
+  <span class="a">push:</span> { <span class="a">branches:</span> [main] }
+<span class="a">jobs:</span>
+  <span class="a">test:</span>
+    <span class="a">runs-on:</span> ubuntu-latest
+    <span class="a">steps:</span>
+      - <span class="a">uses:</span> actions/checkout@v4
+      - <span class="a">uses:</span> actions/setup-node@v4
+      - <span class="g">run: npm ci</span>
+      - <span class="g">run: npm run lint</span>
+      - <span class="g">run: npm test</span>
+      - <span class="g">run: docker compose -f compose.yaml \
+             -f compose.ci.yaml up --exit-code-from tests</span></pre>
+      <p>Read it top to bottom: <em>when</em> (PRs and pushes to main), spin up a clean Linux box, check out the code, install, lint, test — then run the whole compose stack and test the pieces together. <code class="inl">tests</code> is a service defined in <code class="inl">compose.ci.yaml</code> (section 8) — its exit code decides whether this step passes.</p>
+      <p>The fresh-machine detail matters more than it looks. CI proves the project builds from scratch <em>from what's committed</em>. A file you forgot to add, a tool only your laptop has — CI catches it on day one, not during an emergency.</p>
+      <p>Combined with branch protection — "merging requires green checks" — CI makes one whole class of accident structurally impossible: <strong>merging code you never tested.</strong> The robot never gets tired and never skims a diff.</p>
+    </div>
+    <div class="figpanel">
+      <div id="ci-pipe">
+        <div class="stage" data-t="8"><span class="light"></span><span class="nm">lint / format</span><span class="bar"><i></i></span><span class="tm">~10s</span></div>
+        <div class="stage" data-t="14"><span class="light"></span><span class="nm">unit tests</span><span class="bar"><i></i></span><span class="tm">~40s</span></div>
+        <div class="stage" data-t="12"><span class="light"></span><span class="nm">build</span><span class="bar"><i></i></span><span class="tm">~1m</span></div>
+        <div class="stage" data-t="18"><span class="light"></span><span class="nm">integration (compose)</span><span class="bar"><i></i></span><span class="tm">~3m</span></div>
+        <div class="stage" data-t="10"><span class="light"></span><span class="nm">deploy to staging</span><span class="bar"><i></i></span><span class="tm">on merge</span></div>
+        <div id="ci-ctl">
+          <button class="btn primary" id="ci-run">run pipeline</button>
+          <button class="btn" id="ci-break">push a bug</button>
+        </div>
+        <div id="ci-msg"></div>
+      </div>
+      <p style="font-size:.75rem;color:#8b96a5;margin-top:.6rem">Cheapest checks first — fail in 10 seconds, not 5 minutes. “Push a bug” to watch the ladder stop the merge.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch6" data-node="6" data-nav="Branch vs fork">
+<div class="wrap">
+  <div class="chno">06 · two trust models</div>
+  <h2>Branching vs forking</h2>
+  <button class="narr" data-audio="n7-fork"><span class="dot"></span>Listen (32s)</button>
+  <div class="cols">
+    <div>
+      <p class="big">Same PR machinery, different trust question: do you have write access?</p>
+      <p><strong>Branch</strong> — you're on the team, you have write access. Push branches straight to the shared repo, open PRs from branch → main inside it. This is your daily mode.</p>
+      <p><strong>Fork</strong> — you don't have write access. Copy the whole repo to your own account, branch <em>there</em>, then open a PR from your fork back to the original. This is how a stranger can propose a fix to any open-source project without anyone handing over keys. Maintainers review it exactly like a teammate's PR.</p>
+      <p>On a fork you keep two remotes — <code class="inl">origin</code> (your copy) and <code class="inl">upstream</code> (the original) — and periodically sync:</p>
+      <pre>git remote add upstream https://github.com/them/project.git
+git fetch upstream
+git merge upstream/main</pre>
+      <p>When this matters to you: the day you hit a bug in an open-source library you use. Fork, branch, fix, PR to the maintainer.</p>
+      <div class="check" data-key="c6">
+        <p class="q">You want to fix a typo in a popular open-source project's docs. What's the path?</p>
+        <div class="opts">
+          <button data-r="0">Email the maintainer a patch file</button>
+          <button data-r="0">Ask for write access to their repo</button>
+          <button data-r="1">Fork → branch → fix → PR from your fork</button>
+        </div>
+        <p class="why">Forking needs no permission from anyone. Your PR shows up for the maintainers exactly like a teammate's would.</p>
+      </div>
+    </div>
+    <div class="figpanel"><div class="diagram"><svg id="dg-fork" viewBox="0 0 380 300"></svg></div></div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch7" data-node="7" data-nav="Other models">
+<div class="wrap">
+  <div class="chno">07 · the wider landscape</div>
+  <h2>GitFlow, GitHub Flow, trunk-based — a spectrum</h2>
+  <div class="cols">
+    <div>
+      <p>Drag the slider. These are the three workflow families you'll meet in the wild; the diagram redraws the shape of history each one produces.</p>
+      <div id="spectrum">
+        <input type="range" id="spec-range" min="0" max="2" step="1" value="1">
+        <div id="spec-labels"><span>GitFlow</span><span>GitHub Flow</span><span>Trunk-based</span></div>
+      </div>
+      <div id="spec-copy"></div>
+    </div>
+    <div class="figpanel"><div class="diagram"><svg id="dg-spec" viewBox="0 0 380 260"></svg></div></div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch8" data-node="8" data-nav="Docker Compose">
+<div class="wrap">
+  <div class="chno">08 · one stack, many environments</div>
+  <h2>Compose override files, demystified</h2>
+  <button class="narr" data-audio="n8-compose"><span class="dot"></span>Listen (32s)</button>
+  <div class="cols rev">
+    <div class="figpanel">
+      <div id="compose-toggle">
+        <button data-env="dev" class="on">development</button>
+        <button data-env="prod">production</button>
+        <button data-env="ci">CI</button>
+      </div>
+      <div class="ylayer base"><div class="yhd"><span>compose.yaml — base</span><span>always loaded</span></div>
+<pre>services:
+  web:
+    build: .
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgres://app@db:5432/app
+  db:
+    image: postgres:16
+    volumes: [dbdata:/var/lib/postgresql/data]</pre></div>
+      <div class="ylayer dev" id="ly-dev"><div class="yhd"><span>compose.override.yaml — dev</span><span>auto-loaded by `up`</span></div>
+<pre>services:
+  web:
+    volumes: [.:/app]     <span class="c"># live code, no rebuild</span>
+    ports: ["8000:8000"]
+    environment: { DEBUG: "true" }
+    command: npm run dev  <span class="c"># hot reload</span></pre></div>
+      <div class="ylayer prod" id="ly-prod"><div class="yhd"><span>compose.prod.yaml — prod</span><span>explicit only</span></div>
+<pre>services:
+  web:
+    image: registry.example.com/app:${TAG}
+    restart: always
+    environment:
+      DEBUG: "false"
+      SECRET_KEY: ${SECRET_KEY}  <span class="c"># injected, never committed</span></pre></div>
+      <p class="why">That <code class="inl">${SECRET_KEY}</code> is Compose's own variable interpolation — resolved from the shell environment or a <code class="inl">.env</code> file Compose auto-loads from the project root, separate from any dotenv-loading your application does inside the container.</p>
+      <div class="ylayer prod" id="ly-ci"><div class="yhd"><span>compose.ci.yaml — CI</span><span>explicit only</span></div>
+<pre>services:
+  tests:
+    build: .
+    command: npm test
+    depends_on: [web, db]
+  db:
+    volumes: []            <span class="c"># throwaway database</span></pre></div>
+      <div id="compose-effective"><span class="t">command for this environment</span><span id="compose-cmd"></span></div>
+    </div>
+    <div>
+      <p class="big">Compose merges multiple YAML files, later files overriding earlier ones. The base file says what's true everywhere; each environment adds a thin layer on top.</p>
+      <p>The filename <code class="inl">compose.override.yaml</code> is magic: plain <code class="inl">docker compose up</code> loads it automatically. That's why dev "just works" while prod must be requested explicitly — a safe default. Prod runs a <em>built image</em>, not your live source; secrets arrive as environment variables, never as committed text.</p>
+      <h3>How this meshes with the git loop</h3>
+      <p>The compose files are <strong>code, in the repo, on your branch</strong>. Change a service and that change rides your feature branch, appears in the PR diff, gets reviewed, and CI actually <em>boots</em> the new stack before it can merge. Environment differences live in override files and env vars — never in local edits you hope to remember.</p>
+      <p>The payoff for a multi-machine solo developer is exact: <code class="inl">git clone</code> + <code class="inl">docker compose up</code> = a working dev environment on any machine you sit down at.</p>
+      <div class="keydrop"><span class="k">one habit</span>Commit a <code class="inl">.env.example</code> with placeholders; git-ignore the real <code class="inl">.env</code>. Secrets that enter git history are nearly impossible to scrub out later. This applies to both the Compose-level <code class="inl">.env</code> and any app-level <code class="inl">.env</code> — same habit, two different files.</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch9" data-node="9" data-nav="Solo, protected">
+<div class="wrap">
+  <div class="chno">09 · the solo adaptation</div>
+  <h2>Drop the humans. Keep every protection.</h2>
+  <button class="narr" data-audio="n9-solo"><span class="dot"></span>Listen (46s)</button>
+  <div class="cols">
+    <div>
+      <h3>Keep</h3>
+      <ul class="rule-list">
+        <li><strong>Branch for anything non-trivial.</strong> Thirty seconds buys you: main always works, experiments are free, half-finished work never blocks an urgent fix. The moment you think "I'll just be careful" — branch.</li>
+        <li><strong>PRs to yourself.</strong> No reviewer needed. You still get CI-before-merge, a self-review pass of the diff (reading a diff catches bugs that writing the code never does), and a searchable answer to "why did I change this?" six months out.</li>
+        <li><strong>Branch protection on main.</strong> Require PRs and green checks — GitHub lets you require checks <em>without</em> requiring reviews. Now you cannot push broken code to main from either machine, even at 1&nbsp;a.m. The single highest-value team practice for a solo dev.</li>
+      </ul>
+      <h3>Drop</h3>
+      <ul class="rule-list">
+        <li>Approval requirements, develop branches, release branches — GitHub Flow, solo edition.</li>
+        <li>Long-lived branches. You're your only integrator; merge within a day or two.</li>
+      </ul>
+      <h3>Change — the multi-machine ritual</h3>
+      <p>The rejected pushes you've hit come from two machines each believing they're the source of truth. The fix is a ritual, not a tool: <strong>origin is the source of truth; machines are disposable caches.</strong></p>
+      <ul class="rule-list">
+        <li><strong>Arriving</strong> at any machine: <code class="inl">git fetch origin</code>, then <code class="inl">git status</code> — see where this machine stands before touching anything.</li>
+        <li><strong>Leaving</strong> any machine: commit — even <code class="inl">"wip: half-done form validation"</code> — and push the branch. An unpushed commit exists on exactly one hard drive.</li>
+        <li>Pushing a wip commit to your own feature branch is always safe: nothing depends on it, and squash-merge erases the mess later. That freedom is precisely what committing straight to main never gave you.</li>
+      </ul>
+      <div class="keydrop"><span class="k">the one rebase caveat</span>A branch you've pushed and then pulled onto a second machine counts as "shared" for the iron rule in chapter 3 — shared only with yourself, but shared all the same. <code class="inl">git rebase main</code> rewrites its commit hashes, so your next <code class="inl">git push</code> from <em>either</em> machine is rejected as non-fast-forward. When you're certain no one but you has touched the branch, force-push with <code class="inl">git push --force-with-lease</code>, never plain <code class="inl">--force</code>: force-with-lease refuses to overwrite the remote if it holds commits you haven't seen yet (a wip push from your other machine), which plain force would silently clobber.</div>
+      <div class="check" data-key="c9">
+        <p class="q">You're leaving your desktop; you'll continue on the laptop tonight. The feature is half-broken. What do you do?</p>
+        <div class="opts">
+          <button data-r="0">Nothing — pick it up here tomorrow instead</button>
+          <button data-r="1">Commit "wip" on the feature branch and push it</button>
+          <button data-r="0">Stash it; stashes sync automatically</button>
+        </div>
+        <p class="why">Wip commits on your own branch are free — squash-merge cleans them up later. (Stashes never leave the machine; that third option loses people regularly.)</p>
+      </div>
+    </div>
+    <div class="figpanel">
+      <div class="diagram"><svg id="dg-solo" viewBox="0 0 380 300"></svg></div>
+      <p style="font-size:.75rem;color:#8b96a5;margin-top:.6rem">Desktop and laptop never talk to each other — every sync goes through origin. Watch the commits travel.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="ch" id="ch10" data-node="10" data-nav="Reference">
+<div class="wrap">
+  <div class="chno">10 · keep this open</div>
+  <h2>The loop on one screen</h2>
+  <table>
+    <tr><th>moment</th><th>command</th></tr>
+    <tr><td>start work</td><td><code>git checkout main && git pull</code></td></tr>
+    <tr><td>new branch</td><td><code>git checkout -b feature/name</code></td></tr>
+    <tr><td>save progress</td><td><code>git add -p && git commit -m "Do X"</code></td></tr>
+    <tr><td>first push of a branch</td><td><code>git push -u origin feature/name</code></td></tr>
+    <tr><td>sync branch with main</td><td><code>git merge main</code> — or <code>git rebase main</code> if unshared</td></tr>
+    <tr><td>push after rebasing a pushed branch</td><td><code>git push --force-with-lease</code></td></tr>
+    <tr><td>see what's going on</td><td><code>git status</code> · <code>git log --oneline --graph --all</code></td></tr>
+    <tr><td>conflict: bail out</td><td><code>git merge --abort</code></td></tr>
+    <tr><td>conflict: finish</td><td>fix files → <code>git add …</code> → <code>git merge --continue</code></td></tr>
+    <tr><td>after merge, clean up</td><td><code>git checkout main && git pull && git branch -d feature/name</code></td></tr>
+    <tr><td>find "lost" commits</td><td><code>git reflog</code></td></tr>
+    <tr><td>dev stack</td><td><code>docker compose up</code> (auto-loads override)</td></tr>
+    <tr><td>prod stack</td><td><code>docker compose -f compose.yaml -f compose.prod.yaml up -d</code></td></tr>
+  </table>
+  <h3>Glossary</h3>
+  <dl>
+    <dt>origin</dt><dd>default name of the remote you cloned from; just a saved URL.</dd>
+    <dt>HEAD</dt><dd>pointer to the commit or branch you currently have checked out.</dd>
+    <dt>branch</dt><dd>a movable label on a commit; not a copy of anything.</dd>
+    <dt>origin/main</dt><dd>your local record of where main was on the server at last fetch.</dd>
+    <dt>fetch vs pull</dt><dd>fetch downloads commits without touching your files; pull = fetch + merge into your current branch.</dd>
+    <dt>fast-forward</dt><dd>a "merge" where the label simply moves forward because nothing diverged.</dd>
+    <dt>PR / merge request</dt><dd>a reviewed, gated request to merge one branch into another; same thing, two vendor names.</dd>
+    <dt>branch protection</dt><dd>server-side rules: require PRs, require passing checks, forbid force-push.</dd>
+    <dt>CI / CD</dt><dd>auto-run checks on every change / auto-ship what passes.</dd>
+    <dt>feature flag</dt><dd>a runtime switch letting merged code stay dormant in production.</dd>
+    <dt>fork</dt><dd>your own server-side copy of someone else's repo, used to propose changes without write access.</dd>
+    <dt>upstream</dt><dd>conventional name for the original repo a fork came from.</dd>
+    <dt>squash merge</dt><dd>collapsing a branch's commits into one commit on the target branch.</dd>
+    <dt>rebase</dt><dd>replaying commits onto a new base; rewrites history — unshared work only.</dd>
+    <dt>compose override file</dt><dd>an extra YAML merged over the base compose file to specialize one environment.</dd>
+  </dl>
+</div>
+</section>
+
+<footer><div class="wrap">
+  Built as a GenerationAI learning explainer · narration and engraving generated for this piece · no certificate at the end — the reward is that next week's merge is boring.
+</div></footer>
+</main>
+
+<audio id="player"></audio>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+gsap.registerPlugin(ScrollTrigger);
+const SVGNS="http://www.w3.org/2000/svg";
+const el=(t,a={},parent)=>{const n=document.createElementNS(SVGNS,t);for(const k in a)n.setAttribute(k,a[k]);if(parent)parent.appendChild(n);return n};
+
+/* ---------- narration ---------- */
+const LOCAL="media/",REMOTE="https://happy-raven-b8j4.here.now/";
+const player=document.getElementById('player');
+let currentBtn=null;
+document.querySelectorAll('.narr').forEach(b=>{
+  b.addEventListener('click',()=>{
+    const src=b.dataset.audio+".mp3";
+    if(currentBtn===b&&!player.paused){player.pause();return}
+    if(currentBtn)currentBtn.classList.remove('playing');
+    currentBtn=b;
+    player.src=LOCAL+src;
+    player.onerror=()=>{player.onerror=null;player.src=REMOTE+src;player.play()};
+    player.play();b.classList.add('playing');
+  });
+});
+player.addEventListener('pause',()=>currentBtn&&currentBtn.classList.remove('playing'));
+player.addEventListener('play',()=>currentBtn&&currentBtn.classList.add('playing'));
+player.addEventListener('ended',()=>currentBtn&&currentBtn.classList.remove('playing'));
+
+/* ---------- rail nav / progress ---------- */
+const sections=[...document.querySelectorAll('section.ch')];
+const rail=document.getElementById('railsvg');
+const railN=sections.length, railTop=20, railGap=(560-2*railTop)/(railN-1);
+el('line',{x1:22,y1:railTop,x2:22,y2:560-railTop,id:'railtrack'},rail);
+const railFill=el('line',{x1:22,y1:railTop,x2:22,y2:railTop,id:'railfill'},rail);
+const rnodes=sections.map((s,i)=>{
+  const g=el('g',{class:'rnode'},rail);
+  const y=railTop+i*railGap;
+  el('circle',{cx:22,cy:y,r:7},g);
+  const t=el('text',{x:22,y:y+22},g);t.textContent=String(i+1).padStart(2,'0');
+  g.addEventListener('click',()=>s.scrollIntoView({behavior:'smooth'}));
+  const title=el('title',{},g);title.textContent=s.dataset.nav;
+  return g;
+});
+const done=new Set();
+function refreshRail(){
+  const pct=Math.round(done.size/railN*100);
+  document.getElementById('pct').textContent=pct+"%";
+  let maxY=railTop;
+  rnodes.forEach((g,i)=>{
+    g.classList.toggle('done',done.has(i));
+    if(done.has(i))maxY=railTop+i*railGap;
+  });
+  gsap.to(railFill,{attr:{y2:maxY},duration:.6,ease:"power2.out"});
+}
+sections.forEach((s,i)=>{
+  ScrollTrigger.create({trigger:s,start:"top 45%",
+    onEnter:()=>{rnodes.forEach(g=>g.classList.remove('here'));rnodes[i].classList.add('here')},
+    onEnterBack:()=>{rnodes.forEach(g=>g.classList.remove('here'));rnodes[i].classList.add('here')}});
+  ScrollTrigger.create({trigger:s,start:"bottom 65%",once:true,
+    onEnter:()=>{done.add(i);refreshRail()}});
+});
+refreshRail();
+
+/* ---------- reveal ---------- */
+document.querySelectorAll('.ch .wrap > *, #hero .wrap > *').forEach(n=>{
+  n.classList.add('reveal');
+  gsap.to(n,{opacity:1,y:0,duration:.8,ease:"power2.out",
+    scrollTrigger:{trigger:n,start:"top 88%"}});
+});
+
+/* ---------- hero: three.js commit constellation ---------- */
+(function(){
+ try{
+  const holder=document.getElementById('hero3d');
+  const W=()=>holder.clientWidth,H=()=>holder.clientHeight;
+  const scene=new THREE.Scene();
+  scene.fog=new THREE.Fog(0x101418,18,46);
+  const cam=new THREE.PerspectiveCamera(50,W()/H(),.1,100);
+  cam.position.set(0,2,20);
+  const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  ren.setSize(W(),H());ren.setPixelRatio(Math.min(devicePixelRatio,2));
+  holder.appendChild(ren.domElement);
+  // texture backdrop plane (hero engraving)
+  new THREE.TextureLoader().load('media/hero.png',tex=>{
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(80,34),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:.5}));
+    pl.position.set(0,2,-24);scene.add(pl);
+  });
+  // build a DAG: main line + branches that rejoin
+  const GREEN=0x3fa06b,AMBER=0xE8A13D,GREY=0x55606e;
+  const nodes=[],edges=[];
+  const addN=(x,y,z,c)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.22,12,12),
+    new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);scene.add(m);nodes.push(m);return m};
+  const addE=(a,b,c)=>{const g=new THREE.BufferGeometry().setFromPoints([a.position,b.position]);
+    const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:.75}));scene.add(l);edges.push(l)};
+  let prev=null;
+  const mains=[];
+  for(let i=0;i<9;i++){const n=addN(-12+i*3,0,0,GREY);if(prev)addE(prev,n,GREY);prev=n;mains.push(n)}
+  // two feature branches
+  [[1,4,1.9,2.2,GREEN],[3,7,-2.1,-2.6,AMBER]].forEach(([s,e,y1,y2,col])=>{
+    let p=mains[s];
+    const b1=addN(mains[s].position.x+1.5,y1,(Math.random()-.5)*2,col);addE(p,b1,col);
+    const b2=addN(mains[s].position.x+4.5,y2,(Math.random()-.5)*2,col);addE(b1,b2,col);
+    addE(b2,mains[e],col);
+  });
+  let mx=0,my=0;
+  addEventListener('pointermove',e=>{mx=(e.clientX/innerWidth-.5);my=(e.clientY/innerHeight-.5)});
+  const clock=new THREE.Clock();
+  (function anim(){
+    requestAnimationFrame(anim);
+    const t=clock.getElapsedTime();
+    scene.rotation.y+= (mx*0.25-scene.rotation.y)*0.03;
+    scene.rotation.x+= (my*0.12-scene.rotation.x)*0.03;
+    nodes.forEach((n,i)=>{n.scale.setScalar(1+Math.sin(t*2+i)*0.14)});
+    ren.render(scene,cam);
+  })();
+  addEventListener('resize',()=>{cam.aspect=W()/H();cam.updateProjectionMatrix();ren.setSize(W(),H())});
+ }catch(e){console.warn('hero 3d unavailable',e)}
+})();
+
+/* ---------- ch1: timeline -> graph morph ---------- */
+(function(){
+  const svg=document.getElementById('dg-model');
+  const mainY=150, xs=[30,90,150,210,270,330];
+  const edges=[],nodesM=[];
+  for(let i=0;i<5;i++)edges.push(el('line',{x1:xs[i],y1:mainY,x2:xs[i+1],y2:mainY,class:'dg-edge'},svg));
+  xs.forEach(x=>nodesM.push(el('circle',{cx:x,cy:mainY,r:8,class:'dg-node'},svg)));
+  // branch (hidden initially at main level)
+  const bx=[150,210,270],by=80;
+  const bE1=el('path',{d:`M90 ${mainY} C 120 ${mainY},120 ${mainY},150 ${mainY}`,class:'dg-edge g'},svg);
+  const bE2=el('line',{x1:150,y1:mainY,x2:210,y2:mainY,class:'dg-edge g'},svg);
+  const bE3=el('line',{x1:210,y1:mainY,x2:270,y2:mainY,class:'dg-edge g'},svg);
+  const bE4=el('path',{d:`M270 ${mainY} C 300 ${mainY},300 ${mainY},330 ${mainY}`,class:'dg-edge g'},svg);
+  const bN=bx.map(x=>el('circle',{cx:x,cy:mainY,r:8,class:'dg-node g'},svg));
+  const tag=el('g',{},svg);
+  const tagR=el('rect',{x:0,y:0,width:104,height:22,fill:'#1b2129',stroke:'#3fa06b'},tag);
+  const tagT=el('text',{x:52,y:15,class:'dg-lbl g','text-anchor':'middle'},tag);tagT.textContent='feature/login';
+  tag.setAttribute('transform',`translate(${90-52},${mainY+18})`);
+  const lblMain=el('text',{x:335,y:mainY+28,class:'dg-lbl w','text-anchor':'end'},svg);lblMain.textContent='main';
+  const cap=el('text',{x:30,y:30,class:'dg-lbl'},svg);cap.textContent='one line of history…';
+  const tl=gsap.timeline({scrollTrigger:{trigger:svg,start:'top 75%',end:'+=380',scrub:.6}});
+  tl.to(bN,{attr:{cy:by},stagger:.05},0)
+    .to(bE2,{attr:{y1:by,y2:by}},0).to(bE3,{attr:{y1:by,y2:by}},0)
+    .to(bE1,{attr:{d:`M90 ${mainY} C 120 ${mainY},120 ${by},150 ${by}`}},0)
+    .to(bE4,{attr:{d:`M270 ${by} C 300 ${by},300 ${mainY},330 ${mainY}`}},0)
+    .to(tag,{attr:{transform:`translate(${270-52},${by-38})`}},0)
+    .add(()=>{cap.textContent='…bends into a graph. The tag is just a label.'},.5);
+})();
+
+/* ---------- ch2: loop stepper ---------- */
+(function(){
+  const steps=[
+    ["1 · pull fresh main","Always branch from up-to-date main — branching from stale main is the #1 source of avoidable conflicts.","git checkout main\ngit pull origin main"],
+    ["2 · cut a branch","Named for one unit of reviewable work. feature/…, fix/…, chore/…, hotfix/… carry meaning at a glance.","git checkout -b feature/password-reset"],
+    ["3 · small commits","Each coherent step gets a commit. Imperative messages: what does this commit do when applied?","git add -p\ngit commit -m \"Add reset-token model\""],
+    ["4 · push + open PR","-u links local and remote branch. The PR is a diff, a conversation, and a gate — all at once.","git push -u origin feature/password-reset"],
+    ["5 · CI runs","Every push to the PR re-runs the checks on a fresh machine. Red X pauses everything.","# robot: lint → test → build → integrate"],
+    ["6 · review & revise","A teammate reads the diff, comments on lines; you push fixes; CI re-runs; they approve. Where teams stop most bugs — and share most knowledge.","# push fixes → PR updates itself"],
+    ["7 · merge & delete","Green checks + approval → squash-merge into main. Branch deleted; many teams auto-deploy main. Loop restarts.","# squash & merge  →  main deploys"]
+  ];
+  const bar=document.getElementById('loopsteps'),copy=document.getElementById('stepcopy');
+  const svg=document.getElementById('dg-loop');
+  const mainY=170,by=80;
+  for(let i=0;i<5;i++)el('line',{x1:30+i*70,y1:mainY,x2:100+i*70,y2:mainY,class:'dg-edge'},svg);
+  const mainN=[0,1,2,3,4].map(i=>el('circle',{cx:30+i*70,cy:mainY,r:8,class:'dg-node'},svg));
+  el('text',{x:345,y:mainY+26,class:'dg-lbl w','text-anchor':'end'},svg).textContent='main';
+  const parts={
+    out:el('path',{d:`M100 ${mainY} C 130 ${mainY},130 ${by},160 ${by}`,class:'dg-edge g',opacity:0},svg),
+    seg:el('line',{x1:160,y1:by,x2:230,y2:by,class:'dg-edge g',opacity:0},svg),
+    back:el('path',{d:`M230 ${by} C 270 ${by},270 ${mainY},310 ${mainY}`,class:'dg-edge g',opacity:0},svg),
+    b1:el('circle',{cx:160,cy:by,r:8,class:'dg-node g',opacity:0},svg),
+    b2:el('circle',{cx:230,cy:by,r:8,class:'dg-node g',opacity:0},svg),
+    pr:el('g',{opacity:0},svg), ci:el('g',{opacity:0},svg)
+  };
+  el('rect',{x:196,y:by-52,width:70,height:24,fill:'#1b2129',stroke:'#E8A13D'},parts.pr);
+  el('text',{x:231,y:by-36,class:'dg-lbl a','text-anchor':'middle'},parts.pr).textContent='PR #214';
+  const ciDot=el('circle',{cx:281,cy:by-40,r:7,fill:'#39434f'},parts.ci);
+  el('text',{x:294,y:by-36,class:'dg-lbl'},parts.ci).textContent='CI';
+  const states=[
+    ()=>gsap.to(Object.values(parts),{opacity:0,duration:.3}),
+    ()=>{gsap.to([parts.out,parts.b1],{opacity:1,duration:.4});gsap.to([parts.seg,parts.b2,parts.back,parts.pr,parts.ci],{opacity:0})},
+    ()=>{gsap.to([parts.out,parts.b1,parts.seg,parts.b2],{opacity:1,duration:.4});gsap.to([parts.back,parts.pr,parts.ci],{opacity:0})},
+    ()=>{gsap.to([parts.out,parts.b1,parts.seg,parts.b2,parts.pr],{opacity:1,duration:.4});gsap.to([parts.back,parts.ci],{opacity:0})},
+    ()=>{gsap.to([parts.out,parts.b1,parts.seg,parts.b2,parts.pr,parts.ci],{opacity:1,duration:.4});ciDot.setAttribute('fill','#E8A13D');gsap.to(parts.back,{opacity:0})},
+    ()=>{ciDot.setAttribute('fill','#3fa06b');gsap.to(parts.back,{opacity:0})},
+    ()=>{ciDot.setAttribute('fill','#3fa06b');gsap.to(parts.back,{opacity:1,duration:.5})}
+  ];
+  let cur=-1;
+  const btns=steps.map((s,i)=>{
+    const b=document.createElement('button');b.textContent=s[0];bar.appendChild(b);
+    b.addEventListener('click',()=>go(i));return b;
+  });
+  function go(i){
+    cur=i;
+    btns.forEach((b,j)=>{b.classList.toggle('on',j===i);b.classList.toggle('done',j<i)});
+    copy.innerHTML=`<span class="t">${steps[i][0]}</span>${steps[i][1]}<pre>${steps[i][2]}</pre>
+      <div style="margin-top:.8rem"><button class="btn ghost" id="nextstep">${i<6?'next step →':'↺ restart the loop'}</button></div>`;
+    document.getElementById('nextstep').addEventListener('click',()=>go((i+1)%7));
+    states[Math.min(i,states.length-1)]();
+    if(i===0)states[0]();
+  }
+  go(0);
+})();
+
+/* ---------- ch3: merge strategies ---------- */
+(function(){
+  const svg=document.getElementById('dg-merge');
+  const draw=(mode)=>{
+    svg.innerHTML='';
+    const mainY=250,by=150;
+    const lbl=el('text',{x:20,y:30,class:'dg-lbl a'},svg);
+    const mk=(x,y,cls,delay)=>{const c=el('circle',{cx:x,cy:y,r:8,class:'dg-node '+cls,opacity:0},svg);gsap.to(c,{opacity:1,duration:.3,delay});return c};
+    const ln=(x1,y1,x2,y2,cls,delay)=>{const l=el('line',{x1,y1,x2,y2,class:'dg-edge '+cls,opacity:0},svg);gsap.to(l,{opacity:1,duration:.3,delay});return l};
+    const path=(d,cls,delay)=>{const p=el('path',{d,class:'dg-edge '+cls,opacity:0},svg);gsap.to(p,{opacity:1,duration:.3,delay});return p};
+    // base main
+    [0,1,2].forEach(i=>{if(i<2)ln(40+i*70,mainY,110+i*70,mainY,'',i*.12);mk(40+i*70,mainY,'',i*.12)});
+    el('text',{x:355,y:mainY+5,class:'dg-lbl w','text-anchor':'end'},svg).textContent='main';
+    if(mode==='merge'){
+      lbl.textContent='merge commit — history keeps the bump';
+      path(`M110 ${mainY} C 140 ${mainY},140 ${by},170 ${by}`,'g',.4);
+      ln(170,by,240,by,'g',.55);mk(170,by,'g',.5);mk(240,by,'g',.65);
+      path(`M240 ${by} C 275 ${by},275 ${mainY},310 ${mainY}`,'g',.8);
+      ln(180,mainY,310,mainY,'',.8);
+      const m=mk(310,mainY,'a',1);
+      el('text',{x:310,y:mainY-18,class:'dg-lbl a','text-anchor':'middle'},svg).textContent='2 parents';
+      gsap.fromTo(m,{scale:0},{scale:1,transformOrigin:'center',duration:.4,delay:1});
+    }
+    if(mode==='squash'){
+      lbl.textContent='squash — the branch becomes ONE clean commit';
+      const b1=mk(170,by,'g',.3),b2=mk(240,by,'g',.4);ln(170,by,240,by,'g',.35);
+      path(`M110 ${mainY} C 140 ${mainY},140 ${by},170 ${by}`,'g',.3);
+      ln(180,mainY,310,mainY,'',.5);
+      const s=mk(310,mainY,'g',.6);
+      el('text',{x:310,y:mainY-18,class:'dg-lbl g','text-anchor':'middle'},svg).textContent='"Add reset (#214)"';
+      gsap.to([b1,b2],{opacity:.18,delay:1.4,duration:.8});
+      gsap.fromTo(s,{r:8},{r:11,yoyo:true,repeat:1,delay:1.4,duration:.4});
+    }
+    if(mode==='rebase'){
+      lbl.textContent='rebase — commits replayed on top; linear; NEW hashes';
+      ln(180,mainY,240,mainY,'',.3);
+      const r1=mk(240,mainY,'g',.5),r2=mk(310,mainY,'g',.8);
+      ln(240,mainY,310,mainY,'g',.65);
+      el('text',{x:275,y:mainY+24,class:'dg-lbl'},svg).textContent="a1f9' → 7c22'  (rewritten)";
+      const warn=el('text',{x:20,y:60,class:'dg-lbl a'},svg);
+      warn.textContent='⚠ never rebase shared commits';
+    }
+  };
+  document.querySelectorAll('[data-merge]').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.merge)));
+  ScrollTrigger.create({trigger:svg,start:'top 80%',once:true,onEnter:()=>draw('merge')});
+})();
+
+/* ---------- ch4: conflict exercise ---------- */
+(function(){
+  const v=document.getElementById('conflict-verdict');
+  const verdicts={
+    ours:["meh","Compiles fine — but you just silently reverted a fix made after incident #88. The merge succeeds; production regresses. Text-level resolution, intent-level bug."],
+    theirs:["meh","Reasonable — but you raised it to 5 for a flaky API. If that flakiness is still real, you've re-broken your own fix. Do you actually know?"],
+    talk:["good","Right instinct. Incident #88 says retries hammered a struggling service. The best resolution honors both intents: keep 3, add backoff for your flaky API — and that's a one-line comment away from being obvious to the next reader."]
+  };
+  document.querySelectorAll('#conflict-choices .btn').forEach(b=>{
+    b.addEventListener('click',()=>{
+      const[cls,txt]=verdicts[b.dataset.c];
+      v.className=cls;v.textContent=txt;
+      gsap.fromTo(v,{opacity:0,y:6},{opacity:1,y:0,duration:.4});
+    });
+  });
+})();
+
+/* ---------- ch5: CI pipeline ---------- */
+(function(){
+  const stages=[...document.querySelectorAll('#ci-pipe .stage')];
+  const msg=document.getElementById('ci-msg');
+  let running=false;
+  function run(breakAt=-1){
+    if(running)return;running=true;
+    stages.forEach(s=>{s.className='stage';gsap.set(s.querySelector('.bar i'),{scaleX:0})});
+    msg.textContent='';let t=0;
+    stages.forEach((s,i)=>{
+      const dur=(+s.dataset.t)/14;
+      gsap.delayedCall(t,()=>{ if(breakAt>=0&&i>breakAt){running=false;return} s.classList.add('run');
+        gsap.to(s.querySelector('.bar i'),{scaleX:breakAt===i?.62:1,duration:dur,ease:'none',onComplete:()=>{
+          s.classList.remove('run');
+          if(i===breakAt){s.classList.add('fail');msg.innerHTML='<span style="color:var(--red)">✗ unit tests failed — merge is blocked.</span> Fix, commit, push: the PR re-runs automatically. Nothing broken ever reached main.';running=false;}
+          else{s.classList.add('ok');if(i===stages.length-1){msg.innerHTML='<span style="color:var(--green)">✓ all green — the merge button unlocks.</span>';running=false;}}
+        }});
+      });
+      t+=dur+.15;
+      if(breakAt>=0&&i>=breakAt)return;
+    });
+  }
+  document.getElementById('ci-run').addEventListener('click',()=>run(-1));
+  document.getElementById('ci-break').addEventListener('click',()=>run(1));
+  ScrollTrigger.create({trigger:'#ci-pipe',start:'top 75%',once:true,onEnter:()=>run(-1)});
+})();
+
+/* ---------- ch6: branch vs fork ---------- */
+(function(){
+  const svg=document.getElementById('dg-fork');
+  const box=(x,y,w,h,label,cls)=>{el('rect',{x,y,width:w,height:h,fill:'#1b2129',stroke:cls==='a'?'#E8A13D':(cls==='g'?'#3fa06b':'#4a5563')},svg);
+    el('text',{x:x+w/2,y:y+16,class:'dg-lbl '+cls,'text-anchor':'middle'},svg).textContent=label};
+  box(20,20,160,110,'team repo (write ✓)','g');
+  el('text',{x:100,y:60,class:'dg-lbl w','text-anchor':'middle'},svg).textContent='main ──────';
+  el('text',{x:100,y:82,class:'dg-lbl g','text-anchor':'middle'},svg).textContent='feature/x ─┐';
+  el('text',{x:100,y:104,class:'dg-lbl','text-anchor':'middle'},svg).textContent='PR inside repo ↑';
+  box(200,20,160,60,'their repo (write ✗)','a');
+  el('text',{x:280,y:60,class:'dg-lbl w','text-anchor':'middle'},svg).textContent='main';
+  box(200,170,160,80,'your fork','a');
+  el('text',{x:280,y:210,class:'dg-lbl a','text-anchor':'middle'},svg).textContent='fix/typo';
+  const arr1=el('path',{d:'M280 90 C 280 120,280 140,280 165',class:'dg-edge a','marker-end':''},svg);
+  el('text',{x:292,y:130,class:'dg-lbl'},svg).textContent='fork ↓';
+  const arr2=el('path',{d:'M330 170 C 350 120,340 100,320 84',class:'dg-edge g'},svg);
+  el('text',{x:315,y:145,class:'dg-lbl g'},svg).textContent='PR ↑';
+  el('text',{x:20,y:285,class:'dg-lbl'},svg).textContent='origin = your fork · upstream = their repo';
+  gsap.from(svg.children,{opacity:0,y:10,stagger:.06,duration:.5,scrollTrigger:{trigger:svg,start:'top 80%'}});
+})();
+
+/* ---------- ch7: spectrum ---------- */
+(function(){
+  const copy={
+    0:["GitFlow — maximum structure","A permanent develop branch collects features; release/x.y branches stabilize versions; hotfix branches patch production; main holds only tagged releases. Right for software shipped as versions — installers, firmware, 'v2.3 and v3.0 both supported.' Heavier than needed for continuously deployed web software; even its author now says so."],
+    1:["GitHub Flow — the pragmatic middle","Short-lived branches off main, PR, CI, squash-merge, deploy. What this whole page teaches, and the default answer for web software and for you."],
+    2:["Trunk-based — minimum branch lifetime","Everyone merges to main at least daily; branches live hours; unfinished features hide behind feature flags — merged but switched off. Demands excellent tests and CI discipline. How Google and Meta scale thousands of engineers on one repo."]
+  };
+  const svg=document.getElementById('dg-spec'),cp=document.getElementById('spec-copy');
+  function draw(v){
+    svg.innerHTML='';const mainY=210;
+    el('line',{x1:20,y1:mainY,x2:360,y2:mainY,class:'dg-edge'},svg);
+    el('text',{x:355,y:mainY+18,class:'dg-lbl w','text-anchor':'end'},svg).textContent='main';
+    if(v==0){
+      el('line',{x1:20,y1:150,x2:360,y2:150,class:'dg-edge g'},svg);
+      el('text',{x:355,y:142,class:'dg-lbl g','text-anchor':'end'},svg).textContent='develop (permanent)';
+      el('line',{x1:120,y1:90,x2:250,y2:90,class:'dg-edge a'},svg);
+      el('text',{x:255,y:86,class:'dg-lbl a'},svg).textContent='release/2.3';
+      [[60,150,90],[140,150,110]].forEach(([x])=>{el('path',{d:`M${x} 150 C ${x+15} 150,${x+15} 110,${x+30} 110`,class:'dg-edge'},svg);el('circle',{cx:x+30,cy:110,r:6,class:'dg-node'},svg)});
+      el('path',{d:'M250 90 C 280 90,280 210,310 210',class:'dg-edge a'},svg);
+      el('circle',{cx:310,cy:mainY,r:8,class:'dg-node a'},svg);
+      el('text',{x:310,y:mainY+34,class:'dg-lbl a','text-anchor':'middle'},svg).textContent='tag v2.3';
+    }
+    if(v==1){
+      [[60,3],[160,2],[240,3]].forEach(([x,n],k)=>{
+        const y=140-k*8;
+        el('path',{d:`M${x} ${mainY} C ${x+14} ${mainY},${x+14} ${y},${x+28} ${y}`,class:'dg-edge g'},svg);
+        el('line',{x1:x+28,y1:y,x2:x+28+n*16,y2:y,class:'dg-edge g'},svg);
+        for(let i=0;i<=n;i++)el('circle',{cx:x+28+i*16,cy:y,r:5,class:'dg-node g'},svg);
+        el('path',{d:`M${x+28+n*16} ${y} C ${x+46+n*16} ${y},${x+46+n*16} ${mainY},${x+62+n*16} ${mainY}`,class:'dg-edge g'},svg);
+      });
+      el('text',{x:20,y:100,class:'dg-lbl g'},svg).textContent='short branches, days not weeks';
+    }
+    if(v==2){
+      for(let i=0;i<9;i++)el('circle',{cx:40+i*36,cy:mainY,r:6,class:'dg-node g'},svg);
+      [[80,180],[200,180]].forEach(([x,y])=>{
+        el('path',{d:`M${x} ${mainY} C ${x+8} ${mainY},${x+8} ${y},${x+16} ${y} L ${x+34} ${y}`,class:'dg-edge g'},svg);
+        el('path',{d:`M${x+34} ${y} C ${x+42} ${y},${x+42} ${mainY},${x+50} ${mainY}`,class:'dg-edge g'},svg);
+      });
+      el('text',{x:20,y:100,class:'dg-lbl g'},svg).textContent='hours-long branches · daily merges';
+      el('rect',{x:230,y:80,width:130,height:24,fill:'#1b2129',stroke:'#E8A13D'},svg);
+      el('text',{x:295,y:96,class:'dg-lbl a','text-anchor':'middle'},svg).textContent='feature flag: OFF';
+    }
+    gsap.from(svg.children,{opacity:0,duration:.4,stagger:.03});
+    cp.innerHTML=`<span class="t">${copy[v][0]}</span>${copy[v][1]}`;
+  }
+  document.getElementById('spec-range').addEventListener('input',e=>draw(e.target.value));
+  draw(1);
+})();
+
+/* ---------- ch8: compose env toggle ---------- */
+(function(){
+  const cmds={
+    dev:'docker compose up<br><span style="color:#8b96a5"># base + override, automatically</span>',
+    prod:'docker compose -f compose.yaml -f compose.prod.yaml up -d<br><span style="color:#8b96a5"># explicit, deliberate, no source mounts</span>',
+    ci:'docker compose -f compose.yaml -f compose.ci.yaml up --exit-code-from tests<br><span style="color:#8b96a5"># throwaway db, exits with the tests</span>'
+  };
+  const layers={dev:['ly-dev'],prod:['ly-prod'],ci:['ly-ci']};
+  const all=['ly-dev','ly-prod','ly-ci'];
+  function setEnv(env){
+    document.querySelectorAll('#compose-toggle button').forEach(b=>b.classList.toggle('on',b.dataset.env===env));
+    all.forEach(id=>{
+      const on=layers[env].includes(id);
+      const n=document.getElementById(id);
+      n.classList.toggle('off',!on);
+      if(on)gsap.fromTo(n,{y:8,opacity:.4},{y:0,opacity:1,duration:.45});
+      else gsap.to(n,{opacity:.22,y:0,duration:.3});
+    });
+    document.getElementById('compose-cmd').innerHTML=cmds[env];
+  }
+  document.querySelectorAll('#compose-toggle button').forEach(b=>b.addEventListener('click',()=>setEnv(b.dataset.env)));
+  setEnv('dev');
+})();
+
+/* ---------- ch9: two machines ---------- */
+(function(){
+  const svg=document.getElementById('dg-solo');
+  const box=(x,y,label,cls)=>{el('rect',{x,y,width:110,height:56,fill:'#1b2129',stroke:cls==='g'?'#3fa06b':'#4a5563'},svg);
+    el('text',{x:x+55,y:y+24,class:'dg-lbl '+(cls||''),'text-anchor':'middle'},svg).textContent=label};
+  box(135,20,'origin','g');
+  el('text',{x:190,y:62,class:'dg-lbl g','text-anchor':'middle'},svg).textContent='source of truth';
+  box(20,200,'desktop');box(250,200,'laptop');
+  el('text',{x:75,y:242,class:'dg-lbl','text-anchor':'middle'},svg).textContent='cache';
+  el('text',{x:305,y:242,class:'dg-lbl','text-anchor':'middle'},svg).textContent='cache';
+  const up=el('path',{d:'M75 195 C 75 130,120 90,150 80',class:'dg-edge g'},svg);
+  const down=el('path',{d:'M230 80 C 262 92,305 130,305 195',class:'dg-edge a'},svg);
+  el('text',{x:52,y:130,class:'dg-lbl g'},svg).textContent='leave: commit + push';
+  el('text',{x:255,y:130,class:'dg-lbl a','text-anchor':'start'},svg).textContent='arrive: fetch + status';
+  const noX=el('line',{x1:135,y1:228,x2:245,y2:228,class:'dg-edge'},svg);
+  noX.setAttribute('stroke-dasharray','4 5');
+  el('text',{x:190,y:220,class:'dg-lbl','text-anchor':'middle'},svg).textContent='never directly';
+  const dot=el('circle',{cx:0,cy:0,r:6,fill:'#3fa06b'},svg);
+  const dot2=el('circle',{cx:0,cy:0,r:6,fill:'#E8A13D'},svg);
+  gsap.timeline({repeat:-1,repeatDelay:.8,scrollTrigger:{trigger:svg,start:'top 80%'}})
+    .to(dot,{duration:1.6,ease:'power1.inOut',onUpdate:function(){
+      const p=up.getPointAtLength(up.getTotalLength()*this.progress());dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y);}})
+    .to(dot2,{duration:1.6,ease:'power1.inOut',onUpdate:function(){
+      const p=down.getPointAtLength(down.getTotalLength()*this.progress());dot2.setAttribute('cx',p.x);dot2.setAttribute('cy',p.y);}},'+=.3');
+})();
+
+/* ---------- checkpoints ---------- */
+document.querySelectorAll('.check').forEach(c=>{
+  const why=c.querySelector('.why');
+  c.querySelectorAll('.opts button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      if(b.dataset.r==='1'){b.classList.add('right');why.style.display='block';
+        gsap.fromTo(why,{opacity:0},{opacity:1,duration:.4});}
+      else{b.classList.add('wrong');gsap.fromTo(b,{x:-4},{x:0,duration:.3,ease:'elastic.out(2,0.4)'});}
+    });
+  });
+});
+</script>
+</body>
+</html>
